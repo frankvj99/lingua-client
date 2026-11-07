@@ -76,7 +76,9 @@ export default function ReadingExercise({ level, promptType }: ReadingExercisePr
     // refetch (e.g. on window focus) would silently swap the passage/questions
     // out from under the user's in-progress answers.
     refetchOnWindowFocus: false,
-    staleTime: Infinity,
+    // Don't keep the passage cached after leaving the page, so every visit
+    // fetches a new exercise.
+    gcTime: 0,
   });
 
   if (isLoading) return <p className="p-4 text-slate-500 text-sm">Loading...</p>;

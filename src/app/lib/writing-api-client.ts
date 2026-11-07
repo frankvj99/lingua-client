@@ -11,7 +11,7 @@ const writingEndpoints = {
   edit: "EditWritingSample",
   revise: "ReviseWritingSample",
   suggest: "SuggestImprovementsForWritingSample",
-  editAndRevise: "EditAndReviseWritingSample",
+  // editAndRevise: "EditAndReviseWritingSample",
   full: "EditReviseAndSuggestImprovementsForWritingSample",
   secondDraft: "Get2ndRoundWritingFeedback",
 } as const;
@@ -41,9 +41,9 @@ export function suggestImprovementsForWritingSample(data: SubmitWritingSampleReq
   );
 }
 
-export function editAndReviseWritingSample(data: WritingExerciseRequest) {
-  return postWriting(writingEndpoints.editAndRevise, data);
-}
+// export function editAndReviseWritingSample(data: WritingExerciseRequest) {
+//   return postWriting(writingEndpoints.editAndRevise, data);
+// }
 
 export function editReviseAndSuggestImprovementsForWritingSample(data: WritingExerciseRequest) {
   return postWriting(writingEndpoints.full, data);
