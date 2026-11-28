@@ -23,5 +23,8 @@ export interface UserProfileDto {
   gradeLevel: UserEducationLevel;
   profileComplete: boolean;
   roles: RoleEnum[];
+  // Whether this user may use features that call the AI (writing feedback, reading feedback).
+  // Decided by the API, so the client doesn't need to know which roles are allowed.
+  canUseLlmFeatures: boolean;
   lastLoginAt: string | null;
 }

@@ -9,8 +9,10 @@ export interface ReadingQuestion {
 export interface ReadingAnswer {
   id: number;
   text: string;
-  isCorrect: boolean;
-  isAnswerChosen: boolean;
+  // The answer key isn't sent with the quiz; it's only present on graded results
+  // returned by the API after a submission.
+  isCorrect?: boolean;
+  isAnswerChosen?: boolean;
   lastDisplayed: string;
   readingQuestionId: number;
 }

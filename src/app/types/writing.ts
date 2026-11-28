@@ -39,10 +39,8 @@ export interface WritingExerciseResponse {
   completedOn: string | null;
 }
 
+// The API takes the user from the sign-in token, so no user fields are sent.
 export interface SubmitWritingSampleRequest {
-  userId: number;
-  userName: string;
-  userEmail: string;
   title: string;
   length: WritingLength;
   mode: WritingMode;

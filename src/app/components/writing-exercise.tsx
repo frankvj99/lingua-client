@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { useMutation } from "@tanstack/react-query";
-import { useUser } from "@auth0/nextjs-auth0/client";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { get2ndDraftFeedback, suggestImprovementsForWritingSample } from "../lib/writing-api-client";
+import { getCurrentUserProfile } from "../lib/user-api-client";
 import {
   SubmitWritingRevisionRequest,
   SubmitWritingSampleRequest,
@@ -27,7 +27,14 @@ const writingModeOptions: { value: WritingMode; label: string }[] = [
 ];
 
 export default function WritingExercise() {
-  const { user } = useUser();
+  // Every writing action calls the AI, so the buttons are disabled unless the API says
+  // this user may use AI features. Same query key as the profile page.
+  const { data: profile } = useQuery({
+    queryKey: ["userProfile"],
+    queryFn: getCurrentUserProfile,
+  });
+  const canUseLlm = profile?.canUseLlmFeatures === true;
+
   const [title, setTitle] = useState("");
   const [length, setLength] = useState<WritingLength>(WritingLength.NoneAssigned);
   const [mode, setMode] = useState<WritingMode>(WritingMode.NoneAssigned);
@@ -49,9 +56,6 @@ export default function WritingExercise() {
 
       if (stage === "initial") {
         const payload: SubmitWritingSampleRequest = {
-          userId: 0,
-          userName: user?.name ?? "",
-          userEmail: user?.email ?? "",
           title,
           length,
           mode,
@@ -92,6 +96,12 @@ export default function WritingExercise() {
         <h2 className="text-xl font-semibold text-slate-900">
           Writing Revision Exercise
         </h2>
+
+        {profile && !canUseLlm && (
+          <p className="text-sm text-slate-500 bg-slate-50 border border-slate-200 rounded-md p-3">
+            AI writing feedback isn&apos;t available yet. It&apos;s coming soon.
+          </p>
+        )}
 
         {/* ===== EXERCISE SETUP ===== */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -152,8 +162,9 @@ export default function WritingExercise() {
             onClick={() =>
               mutation.mutate({ text: initialInput, stage: "initial" })
             }
-            disabled={mutation.isPending}
-            className="bg-navy-800 text-white text-sm px-4 py-2 rounded-md hover:bg-navy-700 cursor-pointer self-start"
+            disabled={!canUseLlm || mutation.isPending}
+            title={canUseLlm ? undefined : "AI writing feedback is coming soon."}
+            className="bg-navy-800 text-white text-sm px-4 py-2 rounded-md hover:bg-navy-700 cursor-pointer self-start disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-navy-800"
           >
             Get Suggestions
           </button>
@@ -179,8 +190,9 @@ export default function WritingExercise() {
             onClick={() =>
               mutation.mutate({ text: revisionInput, stage: "suggested" })
             }
-            disabled={mutation.isPending}
-            className="bg-mint-600 text-white text-sm px-4 py-2 rounded-md hover:bg-mint-700 cursor-pointer self-start"
+            disabled={!canUseLlm || mutation.isPending}
+            title={canUseLlm ? undefined : "AI writing feedback is coming soon."}
+            className="bg-mint-600 text-white text-sm px-4 py-2 rounded-md hover:bg-mint-700 cursor-pointer self-start disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-mint-600"
           >
             Submit Revision
           </button>

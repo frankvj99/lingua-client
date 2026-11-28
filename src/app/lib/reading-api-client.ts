@@ -26,6 +26,16 @@ export function getRandomReadingExerciseByLevelAndType(
   );
 }
 
+// Grades and saves the answers (no AI feedback). Returns the graded quiz, with isCorrect filled in.
+export function postUserReadingExercise(
+  data: ReadingFeedbackDto
+): Promise<ReadingFeedbackDto> {
+  return apiClient.post<ReadingFeedbackDto>(
+    "/api/Reading/PostUserReadingExercise",
+    data
+  );
+}
+
 export function postUserReadingExerciseAndProvideFeedback(
   data: ReadingFeedbackDto
 ): Promise<{ feedback: ReadingFeedbackDto }> {
@@ -35,10 +45,11 @@ export function postUserReadingExerciseAndProvideFeedback(
   );
 }
 
+// Grades the answers without saving them and returns AI feedback plus the graded quiz.
 export function provideFeedbackOnIncorrectAnswers(
   data: ReadingFeedbackDto
-): Promise<{ feedback: string }> {
-  return apiClient.post<{ feedback: string }>(
+): Promise<{ feedback: string; readingExercise: QuizData }> {
+  return apiClient.post<{ feedback: string; readingExercise: QuizData }>(
     // "/api/reading/feedback", // With ROUTE_MAP
     "/api/Reading/ProvideFeedbackOnIncorrectAnswers",
     data

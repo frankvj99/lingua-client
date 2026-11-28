@@ -2,14 +2,23 @@
 
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { getRandomReadingExerciseByLevelAndType, getReadingQuiz } from "../lib/reading-api-client";
-import { ReadingDifficultyLevel, ReadingFeedbackDto, ReadingPromptType, ReadingQuestion } from "../types/reading";
-import { provideFeedbackOnIncorrectAnswers, postUserReadingExerciseAndProvideFeedback } from "../lib/reading-api-client";
+import {
+  getRandomReadingExerciseByLevelAndType,
+  getReadingQuiz,
+  postUserReadingExercise,
+  postUserReadingExerciseAndProvideFeedback,
+  provideFeedbackOnIncorrectAnswers,
+} from "../lib/reading-api-client";
+import { getCurrentUserProfile } from "../lib/user-api-client";
+import { QuizData, ReadingDifficultyLevel, ReadingFeedbackDto, ReadingPromptType, ReadingQuestion } from "../types/reading";
 
 function formatScore(numberCorrectlyAnswered?: number, numberOfQuestions?: number): string {
   if (!numberOfQuestions) return "division by zero error";
   return `${Math.round(((numberCorrectlyAnswered ?? 0) / numberOfQuestions) * 100)}`;
 }
+
+const primaryButton =
+  "bg-navy-800 text-white text-sm px-4 py-2 rounded-md hover:bg-navy-700 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-navy-800";
 
 interface ReadingExerciseProps {
   level?: ReadingDifficultyLevel;
@@ -18,11 +27,23 @@ interface ReadingExerciseProps {
 
 export default function ReadingExercise({ level, promptType }: ReadingExerciseProps = {}) {
   const [selectedAnswers, setSelectedAnswers] = useState<Record<number, number | null>>({});
-  const [submitted, setSubmitted] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [postFeedback, setPostFeedback] = useState<ReadingFeedbackDto | null>(null);
-  const [isFeedbackLoading, setIsFeedbackLoading] = useState(false);
+  // The quiz as graded by the API. The answer key never comes down with the quiz itself,
+  // so the Correct/Incorrect badges come from here.
+  const [graded, setGraded] = useState<QuizData | null>(null);
+  const [pending, setPending] = useState<"submit" | "feedback" | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
+  // Whether this user may use the AI feedback buttons (decided by the API). Same query
+  // key as the profile page, so it's fetched once and shared.
+  const { data: profile } = useQuery({
+    queryKey: ["userProfile"],
+    queryFn: getCurrentUserProfile,
+  });
+  const canUseLlm = profile?.canUseLlmFeatures === true;
+
+  // Only the chosen answers matter to the API; it grades them against the database.
   const buildFeedbackPayload = (): ReadingFeedbackDto => {
     if (!quizData) throw new Error("Quiz data not loaded");
 
@@ -37,32 +58,57 @@ export default function ReadingExercise({ level, promptType }: ReadingExercisePr
     return { readingExercise: { ...quizData, readingQuestions: allQuestions } };
   };
 
-  // ✏️ updated: sets submitted, calls API, stores feedback string
-  const handleGetFeedback = async () => {
-    setPostFeedback(null);
+  const startRequest = (kind: "submit" | "feedback") => {
     setFeedback(null);
-    setSubmitted(true);
-    setIsFeedbackLoading(true);
+    setPostFeedback(null);
+    setGraded(null);
+    setSubmitError(null);
+    setPending(kind);
+  };
+
+  const handleError = (err: unknown) => {
+    setSubmitError((err as Error)?.message || "Something went wrong. Please try again.");
+  };
+
+  // Grades and saves the answers, without AI feedback. Available to everyone.
+  const handleSubmit = async () => {
+    startRequest("submit");
     try {
-      const dto = buildFeedbackPayload();
-      const response = await provideFeedbackOnIncorrectAnswers(dto);
-      setFeedback(response.feedback);
+      const response = await postUserReadingExercise(buildFeedbackPayload());
+      setPostFeedback(response);
+      setGraded(response.readingExercise);
+    } catch (err) {
+      handleError(err);
     } finally {
-      setIsFeedbackLoading(false);
+      setPending(null);
     }
   };
 
-  const handlePostAndFeedback = async () => {
-    setFeedback(null);
-    setPostFeedback(null);
-    setSubmitted(true);
-    setIsFeedbackLoading(true);
+  // AI feedback without saving. Only for users with AI access.
+  const handleGetFeedback = async () => {
+    startRequest("feedback");
     try {
-      const dto = buildFeedbackPayload();
-      const response = await postUserReadingExerciseAndProvideFeedback(dto);
-      setPostFeedback(response.feedback);
+      const response = await provideFeedbackOnIncorrectAnswers(buildFeedbackPayload());
+      setFeedback(response.feedback);
+      setGraded(response.readingExercise);
+    } catch (err) {
+      handleError(err);
     } finally {
-      setIsFeedbackLoading(false);
+      setPending(null);
+    }
+  };
+
+  // Grades, saves and gets AI feedback. Only for users with AI access.
+  const handlePostAndFeedback = async () => {
+    startRequest("feedback");
+    try {
+      const response = await postUserReadingExerciseAndProvideFeedback(buildFeedbackPayload());
+      setPostFeedback(response.feedback);
+      setGraded(response.feedback.readingExercise);
+    } catch (err) {
+      handleError(err);
+    } finally {
+      setPending(null);
     }
   };
 
@@ -85,6 +131,8 @@ export default function ReadingExercise({ level, promptType }: ReadingExercisePr
   if (isError) return <p className="p-4 text-red-600 text-sm">{(error as Error).message || "Something went wrong"}</p>;
   if (!quizData) return null;
 
+  const aiFeedback = feedback ?? postFeedback?.aiFeedback ?? null;
+
   return (
     <div className="max-w-3xl mx-auto px-6 py-10 space-y-8">
 
@@ -99,9 +147,9 @@ export default function ReadingExercise({ level, promptType }: ReadingExercisePr
       {/* Questions */}
       <div className="space-y-3">
         {quizData.readingQuestions.map((question, qIndex) => {
-          const userAnswerId = selectedAnswers[question.id];
-          const userAnswerObj = question.readingQuestionAnswers.find((a) => a.id === userAnswerId);
-          const isUserCorrect = userAnswerObj?.isCorrect;
+          const gradedQuestion = graded?.readingQuestions.find((q) => q.id === question.id);
+          const chosenAnswer = gradedQuestion?.readingQuestionAnswers.find((a) => a.isAnswerChosen);
+          const isUserCorrect = chosenAnswer?.isCorrect === true;
 
           return (
             <div key={question.id} className="bg-white border border-slate-200 rounded-lg p-5 space-y-3">
@@ -110,7 +158,7 @@ export default function ReadingExercise({ level, promptType }: ReadingExercisePr
                   <strong>{qIndex + 1}) </strong>
                   {question.text}
                 </h4>
-                {submitted && (
+                {gradedQuestion && (
                   <span className={`text-xs rounded-full px-2 py-0.5 ${isUserCorrect ? "bg-mint-100 text-mint-800" : "bg-red-100 text-red-700"}`}>
                     {isUserCorrect ? "Correct" : "Incorrect"}
                   </span>
@@ -137,20 +185,39 @@ export default function ReadingExercise({ level, promptType }: ReadingExercisePr
       </div>
 
       {/* Buttons */}
-      <div className="flex flex-wrap justify-center gap-3 pt-4">
-        <button onClick={() => setSubmitted(true)} className="bg-navy-800 text-white text-sm px-4 py-2 rounded-md hover:bg-navy-700 cursor-pointer">
-          Submit answers without feedback
-        </button>
-        <button onClick={handleGetFeedback} className="bg-navy-800 text-white text-sm px-4 py-2 rounded-md hover:bg-navy-700 cursor-pointer">
-          Get feedback
-        </button>
-        <button onClick={handlePostAndFeedback} className="bg-navy-800 text-white text-sm px-4 py-2 rounded-md hover:bg-navy-700 cursor-pointer">
-          Submit and get feedback
-        </button>
-        <button onClick={() => window.location.reload()} className="bg-white text-navy-800 border border-navy-800 text-sm px-4 py-2 rounded-md hover:bg-navy-50 cursor-pointer">
-          Reload page
-        </button>
+      <div className="space-y-2 pt-4">
+        <div className="flex flex-wrap justify-center gap-3">
+          <button onClick={handleSubmit} disabled={pending !== null} className={primaryButton}>
+            {pending === "submit" ? "Submitting..." : "Submit answers without feedback"}
+          </button>
+          <button
+            onClick={handleGetFeedback}
+            disabled={!canUseLlm || pending !== null}
+            title={canUseLlm ? undefined : "AI feedback is coming soon."}
+            className={primaryButton}
+          >
+            Get feedback
+          </button>
+          <button
+            onClick={handlePostAndFeedback}
+            disabled={!canUseLlm || pending !== null}
+            title={canUseLlm ? undefined : "AI feedback is coming soon."}
+            className={primaryButton}
+          >
+            Submit and get feedback
+          </button>
+          <button onClick={() => window.location.reload()} className="bg-white text-navy-800 border border-navy-800 text-sm px-4 py-2 rounded-md hover:bg-navy-50 cursor-pointer">
+            Reload page
+          </button>
+        </div>
+        {profile && !canUseLlm && (
+          <p className="text-center text-xs text-slate-500">AI feedback isn&apos;t available yet. It&apos;s coming soon.</p>
+        )}
       </div>
+
+      {submitError && (
+        <p className="text-sm text-red-600 text-center">{submitError}</p>
+      )}
 
       {postFeedback && (
         <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-1 text-sm text-slate-700">
@@ -161,11 +228,11 @@ export default function ReadingExercise({ level, promptType }: ReadingExercisePr
         </div>
       )}
 
-      {(isFeedbackLoading || feedback || postFeedback) && (
+      {(pending === "feedback" || aiFeedback) && (
         <div className="bg-mint-50 border border-mint-200 rounded-lg p-5">
           <h3 className="text-lg font-semibold text-mint-900 mb-2">Feedback</h3>
           <p className="whitespace-pre-line text-mint-800">
-            {isFeedbackLoading ? "Loading..." : feedback ?? postFeedback?.aiFeedback}
+            {pending === "feedback" ? "Loading..." : aiFeedback}
           </p>
         </div>
       )}
