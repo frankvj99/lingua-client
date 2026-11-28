@@ -1,4 +1,4 @@
-import { createInitialRSCPayloadFromFallbackPrerender } from "next/dist/client/flight-data-helpers";
+import type { PagedResult } from "./paging";
 import type { ReadingDifficultyLevel } from "./reading";
 import type { WritingLength, WritingMode } from "./writing";
 
@@ -41,6 +41,7 @@ export interface UserDashboardDto {
   userName: string;
   email: string;
   brainBalance: number;
-  userReadingExercises: UserReadingExerciseDto[];
-  userWritingExercises: UserWritingExerciseDto[];
+  // Page 1 of each list, at a page size chosen by the API; totalCount covers the whole list.
+  userReadingExercises: PagedResult<UserReadingExerciseDto>;
+  userWritingExercises: PagedResult<UserWritingExerciseDto>;
 }

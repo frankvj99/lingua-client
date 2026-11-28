@@ -1,99 +1,25 @@
 "use client";
 
+import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { ColumnDef } from "@tanstack/react-table";
 import { getCurrentUserDashboard } from "../lib/user-api-client";
 import { getCurrentStreak } from "../lib/user-streak-api-client";
-import { UserReadingExerciseDto, UserWritingExerciseDto } from "../types/user-dashboard";
 import CollapsiblePanel from "./collapsible-panel";
 import DataTable from "./data-table";
+import { readingExerciseColumns, writingExerciseColumns } from "./exercise-columns";
 
-const readingExerciseColumns: ColumnDef<UserReadingExerciseDto>[] = [
-  {
-    accessorKey: "readingPassagePreviewText",
-    header: "Passage",
-  },
-  {
-    accessorKey: "numberOfQuestions",
-    header: "Questions",
-  },
-  {
-    accessorKey: "numberCorrectlyAnswered",
-    header: "Correct",
-  },
-  {
-    accessorKey: "numberOfTries",
-    header: "Tries",
-  },
-  {
-    accessorKey: "userCanTryAgain",
-    header: "Can Retry",
-    cell: (info) => (info.getValue() ? "Yes" : "No"),
-  },
-  {
-    accessorKey: "completedOn",
-    header: "Completed On",
-    cell: (info) => {
-      const value = info.getValue<string | null>();
-      return value ? new Date(value).toLocaleDateString() : "—";
-    },
-  },
-];
-
-const writingExerciseColumns: ColumnDef<UserWritingExerciseDto>[] = [
-  {
-    accessorKey: "originalText",
-    header: "Original Text",
-  },
-  {
-    accessorKey: "initialFeedback",
-    header: "Initial Feedback",
-    cell: (info) => info.getValue<string | null>() ?? "—",
-  },
-  {
-    accessorKey: "revisedText",
-    header: "Revised Text",
-    cell: (info) => info.getValue<string | null>() ?? "—",
-  },
-  {
-    accessorKey: "finalFeedback",
-    header: "Final Feedback",
-    cell: (info) => info.getValue<string | null>() ?? "—",
-  },
-  {
-    accessorKey: "aiRewrite",
-    header: "AI Rewrite",
-    cell: (info) => info.getValue<string | null>() ?? "—",
-  },
-  {
-    accessorKey: "numberOfTries",
-    header: "Tries",
-  },
-  {
-    accessorKey: "submittedOn",
-    header: "Submitted On",
-    cell: (info) => {
-      const value = info.getValue<string>();
-      return new Date(value).toLocaleDateString();
-    },
-  },
-  {
-    accessorKey: "revisedOn",
-    header: "Revised On",
-    cell: (info) => {
-      const value = info.getValue<string | null>();
-      return value ? new Date(value).toLocaleDateString() : "—";
-    },
-  },
-  {
-    accessorKey: "completedOn",
-    header: "Completed On",
-    cell: (info) => {
-      const value = info.getValue<string | null>();
-      return value ? new Date(value).toLocaleDateString() : "—";
-    },
-  },
-];
+// The dashboard only receives the first page of each list (its size is set by the API). Link to the full, paged
+// history when there are more than that.
+function SeeAllLink({ href, shown, totalCount }: { href: string; shown: number; totalCount: number }) {
+  if (totalCount <= shown) return null;
+  return (
+    <div className="text-right">
+      <Link href={href} className="text-sm text-navy-800 hover:underline">
+        See all ({totalCount})
+      </Link>
+    </div>
+  );
+}
 
 export default function UserDashboard() {
   const { data, isLoading, isError, error } = useQuery({
@@ -136,11 +62,33 @@ export default function UserDashboard() {
       </div>
 
       <CollapsiblePanel title="Reading Exercises">
-        <DataTable columns={readingExerciseColumns} data={data.userReadingExercises} />
+        <div className="space-y-3">
+          <DataTable
+            columns={readingExerciseColumns}
+            data={data.userReadingExercises.items}
+            caption="Most recently completed first"
+          />
+          <SeeAllLink
+            href="/dashboard/reading-exercises"
+            shown={data.userReadingExercises.items.length}
+            totalCount={data.userReadingExercises.totalCount}
+          />
+        </div>
       </CollapsiblePanel>
 
       <CollapsiblePanel title="Writing Exercises">
-        <DataTable columns={writingExerciseColumns} data={data.userWritingExercises} />
+        <div className="space-y-3">
+          <DataTable
+            columns={writingExerciseColumns}
+            data={data.userWritingExercises.items}
+            caption="Most recently submitted first"
+          />
+          <SeeAllLink
+            href="/dashboard/writing-exercises"
+            shown={data.userWritingExercises.items.length}
+            totalCount={data.userWritingExercises.totalCount}
+          />
+        </div>
       </CollapsiblePanel>
     </div>
   );

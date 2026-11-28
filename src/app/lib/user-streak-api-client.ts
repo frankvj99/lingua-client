@@ -1,10 +1,14 @@
 import { apiClient } from "../lib/api-client";
+import { PagedResult } from "../types/paging";
 import { UserStreakDto, UserStreakRecordDto } from "../types/user-streak-record";
 
 export function getCurrentStreak(): Promise<UserStreakDto> {
   return apiClient.get<UserStreakDto>("/api/userstreaks/current");
 }
 
-export function getStreakHistory(): Promise<UserStreakRecordDto[]> {
-  return apiClient.get<UserStreakRecordDto[]>("/api/userstreaks/history");
+// Newest first (sorted by the server).
+export function getStreakHistory(page: number, pageSize: number): Promise<PagedResult<UserStreakRecordDto>> {
+  return apiClient.get<PagedResult<UserStreakRecordDto>>(
+    `/api/userstreaks/history?page=${page}&pageSize=${pageSize}`
+  );
 }

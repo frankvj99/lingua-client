@@ -1,41 +1,27 @@
 "use client";
 
-import { useState } from "react";
-import {
-  ColumnDef,
-  flexRender,
-  getCoreRowModel,
-  getFilteredRowModel,
-  getSortedRowModel,
-  useReactTable,
-} from "@tanstack/react-table";
+import { ColumnDef, flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
 
 interface DataTableProps<TData, TValue> {
   columns: ColumnDef<TData, TValue>[];
   data: TData[];
+  // Short note shown above the table, e.g. the order the server returns rows in.
+  caption?: string;
 }
 
-export default function DataTable<TData, TValue>({ columns, data }: DataTableProps<TData, TValue>) {
-  const [globalFilter, setGlobalFilter] = useState("");
-
+// Renders exactly the rows it's given, in the order given. Lists are paged and sorted on
+// the server, so there's no client-side sorting or filtering here: it would only cover
+// the rows of the current page.
+export default function DataTable<TData, TValue>({ columns, data, caption }: DataTableProps<TData, TValue>) {
   const table = useReactTable({
     data,
     columns,
-    state: { globalFilter },
-    onGlobalFilterChange: setGlobalFilter,
     getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
   });
 
   return (
-    <div className="space-y-3">
-      <input
-        value={globalFilter}
-        onChange={(e) => setGlobalFilter(e.target.value)}
-        placeholder="Filter..."
-        className="w-full max-w-xs border border-slate-200 rounded-md px-3 py-1.5 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-navy-200"
-      />
+    <div className="space-y-2">
+      {caption && <p className="text-xs text-slate-500">{caption}</p>}
 
       <div className="overflow-x-auto border border-slate-200 rounded-lg">
         <table className="min-w-full divide-y divide-slate-200 text-sm">
@@ -43,13 +29,8 @@ export default function DataTable<TData, TValue>({ columns, data }: DataTablePro
             {table.getHeaderGroups().map((headerGroup) => (
               <tr key={headerGroup.id}>
                 {headerGroup.headers.map((header) => (
-                  <th
-                    key={header.id}
-                    onClick={header.column.getToggleSortingHandler()}
-                    className="px-4 py-2 text-left font-semibold text-slate-900 cursor-pointer select-none"
-                  >
+                  <th key={header.id} className="px-4 py-2 text-left font-semibold text-slate-900">
                     {flexRender(header.column.columnDef.header, header.getContext())}
-                    {{ asc: " ▲", desc: " ▼" }[header.column.getIsSorted() as string] ?? null}
                   </th>
                 ))}
               </tr>

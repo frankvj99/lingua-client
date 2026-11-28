@@ -11,7 +11,7 @@ export default async function NavBar() {
       <div className="max-w-4xl mx-auto px-6 py-4">
         <nav className="flex items-center justify-between">
           <Link href="/" className="text-xl font-semibold tracking-tight text-navy-900">
-            MyApp
+            Lingua
           </Link>
 
           <div className="flex items-center gap-5">
